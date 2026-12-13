@@ -7,8 +7,7 @@ on:
   workflow_dispatch:
 
 env:
-  ACR_NAME: acrdec13
-  ACR_LOGIN_SERVER: acrdec13-d8dvejbjede8hrd3.azurecr.io
+  REPO_URL: https://github.com/Ashwin10-byte/azure-arc-vm-cicd.git
   IMAGE_NAME: azure-arc-vm-cicd
   VM_NAME: vm-app-host
   RESOURCE_GROUP: rg-arc-vm-cicd
@@ -32,26 +31,21 @@ jobs:
         with:
           creds: ${{ secrets.AZURE_CREDENTIALS }}
 
-      - name: Build and push image to ACR via ACR Tasks
+      - name: Build and run container on vm-app-host via Azure VM Run Command
         run: |
-          az acr build \
-            --registry "${{ env.ACR_NAME }}" \
-            --image "${{ env.IMAGE_NAME }}:${{ github.sha }}" \
-            --image "${{ env.IMAGE_NAME }}:latest" \
-            .
-
-      - name: Deploy container on vm-app-host via Azure VM Run Command
-        run: |
-          LATEST_TAG="${{ env.ACR_LOGIN_SERVER }}/${{ env.IMAGE_NAME }}:latest"
+          IMAGE_TAG="${{ env.IMAGE_NAME }}:${{ github.sha }}"
+          LATEST_TAG="${{ env.IMAGE_NAME }}:latest"
           az vm run-command invoke \
             --resource-group "${{ env.RESOURCE_GROUP }}" \
             --name "${{ env.VM_NAME }}" \
             --command-id RunShellScript \
             --scripts "
               set -e
-              az login --identity >/dev/null
-              az acr login --name ${{ env.ACR_NAME }}
-              docker pull ${LATEST_TAG}
-              docker rm -f ${CONTAINER_NAME} || true
-              docker run -d --name ${CONTAINER_NAME} --restart always -p 80:${APP_PORT} ${LATEST_TAG}
+              WORKDIR=/tmp/app-build
+              rm -rf \"\$WORKDIR\"
+              git clone --depth 1 --branch main \"${{ env.REPO_URL }}\" \"\$WORKDIR\"
+              cd \"\$WORKDIR\"
+              docker build -t \"${IMAGE_TAG}\" -t \"${LATEST_TAG}\" .
+              docker rm -f \"${{ env.CONTAINER_NAME }}\" || true
+              docker run -d --name \"${{ env.CONTAINER_NAME }}\" --restart always -p 80:${{ env.APP_PORT }} \"${LATEST_TAG}\"
             "
