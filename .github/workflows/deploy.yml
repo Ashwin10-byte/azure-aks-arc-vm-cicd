@@ -7,6 +7,7 @@ on:
   workflow_dispatch:
 
 env:
+  ACR_NAME: acrdec13
   ACR_LOGIN_SERVER: acrdec13-d8dvejbjede8hrd3.azurecr.io
   IMAGE_NAME: azure-arc-vm-cicd
   VM_NAME: vm-app-host
@@ -31,17 +32,13 @@ jobs:
         with:
           creds: ${{ secrets.AZURE_CREDENTIALS }}
 
-      - name: Log in to Azure Container Registry
+      - name: Build and push image to ACR via ACR Tasks
         run: |
-          az acr login --name acrdec13
-
-      - name: Build and push image to ACR
-        run: |
-          IMAGE_TAG="${{ env.ACR_LOGIN_SERVER }}/${{ env.IMAGE_NAME }}:${{ github.sha }}"
-          LATEST_TAG="${{ env.ACR_LOGIN_SERVER }}/${{ env.IMAGE_NAME }}:latest"
-          docker build -t "$IMAGE_TAG" -t "$LATEST_TAG" .
-          docker push "$IMAGE_TAG"
-          docker push "$LATEST_TAG"
+          az acr build \
+            --registry "${{ env.ACR_NAME }}" \
+            --image "${{ env.IMAGE_NAME }}:${{ github.sha }}" \
+            --image "${{ env.IMAGE_NAME }}:latest" \
+            .
 
       - name: Deploy container on vm-app-host via Azure VM Run Command
         run: |
@@ -53,7 +50,7 @@ jobs:
             --scripts "
               set -e
               az login --identity >/dev/null
-              az acr login --name acrdec13
+              az acr login --name ${{ env.ACR_NAME }}
               docker pull ${LATEST_TAG}
               docker rm -f ${CONTAINER_NAME} || true
               docker run -d --name ${CONTAINER_NAME} --restart always -p 80:${APP_PORT} ${LATEST_TAG}
