@@ -21,6 +21,11 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Install Azure CLI
+        run: |
+          curl -sL https://aka.ms/InstallAzureCLIDeb | sudo -n bash || curl -sL https://aka.ms/InstallAzureCLIDeb | bash
+          az --version
+
       - name: Azure login
         uses: azure/login@v2
         with:
